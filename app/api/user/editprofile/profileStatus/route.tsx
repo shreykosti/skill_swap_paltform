@@ -1,0 +1,67 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getServerSession } from "next-auth";
+import { NEXT_AUTH } from "@/lib/auth";
+import prisma from "@/lib/db";
+
+const schema = z.object({
+  ispublic: z.boolean(),
+});
+
+export async function POST(req: NextRequest) {
+  try {
+    const session = await getServerSession(NEXT_AUTH);
+    const id = session?.user?.id;
+
+    const authCheck = await prisma.user.findUnique({
+      where: { id: id || "xx" },
+    });
+
+    if (!authCheck) {
+      return NextResponse.json({ message: "Unauthorized" }, { status: 201 });
+    }
+
+    const body = await req.json();
+    console.log(body);
+    const parsedData = schema.safeParse(body);
+    if (!parsedData.success) {
+      return NextResponse.json({ message: "Invalid Input" }, { status: 201 });
+    }
+
+    if (
+      body.ispublic == null ||
+      body.ispublic == undefined ||
+      body.ispublic == session?.user?.public
+    ) {
+      return NextResponse.json(
+        { message: "profileStatus is not valid or same" },
+        { status: 201 }
+      );
+    }
+
+    const update = await prisma.user.update({
+      where: { id: id || "" },
+      data: {
+        public: body.ispublic,
+      },
+    });
+
+    if (!update) {
+      return NextResponse.json(
+        { message: "Failed to update profileStatus" },
+        { status: 201 }
+      );
+    }
+
+    return NextResponse.json(
+      { message: "profileStatus updated successfully" },
+      { status: 200 }
+    );
+  } catch (error) {
+    console.log("Error updating user profileStatus:", error);
+    return NextResponse.json(
+      { message: "Internal Server Error" },
+      { status: 500 }
+    );
+  }
+}
